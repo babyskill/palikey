@@ -88,9 +88,9 @@ PaliKey TSF uses unique RFC 4122 v4 GUIDs documented in [GUIDS.md](GUIDS.md):
 - **GUID_PaliKeyDisplayAttribute**: `{E4449DB3-F588-4C20-8B16-D97640392682}`
 - **GUID_PaliKeyLangBarItem**: `{847F8420-4349-42F3-A055-0D83B0B3E0C8}`
 
-Registration is handled by `regsvr32.exe`:
-- **`register.bat`**: Runs `regsvr32.exe /s PaliKeyTSF.dll` with Administrator privileges.
-- **`unregister.bat`**: Runs `regsvr32.exe /u /s PaliKeyTSF.dll` to cleanly deregister.
+Registration is handled by `regsvr32.exe` from an administrator-protected directory:
+- **`register.bat`**: Verifies Administrator privileges, copies `PaliKeyTSF.dll` to `%ProgramFiles%\PaliKey\`, applies admin-only write ACLs, and runs `regsvr32.exe /s "%ProgramFiles%\PaliKey\PaliKeyTSF.dll"`.
+- **`unregister.bat`**: Verifies Administrator privileges, runs `regsvr32.exe /u /s` on `%ProgramFiles%\PaliKey\PaliKeyTSF.dll` (falling back to a local DLL if present), and removes the installed copy.
 
 ---
 

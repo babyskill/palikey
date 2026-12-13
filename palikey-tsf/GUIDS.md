@@ -82,6 +82,7 @@ During `DllRegisterServer()`, PaliKey registers `CLSID_PaliKeyTextService` under
 | `{C3AC0B26-318B-4264-A42E-771A0E7F1CD9}` | `GUID_TFCAT_TIP_KEYBOARD` | Declares PaliKey as a keyboard text input processor. |
 | `{046B8C25-9957-4FB0-B5F0-96F32A3D56AB}` | `GUID_TFCAT_DISPLAYATTRIBUTEPROVIDER` | Declares PaliKey as a provider of composition underline styles. |
 | `{49D211DD-0E76-47A4-9E04-A78519E63E3D}` | `GUID_TFCAT_TIPCAP_UIELEMENTENABLED` | Declares support for custom and modern UI element display. |
-| `{7ED423CB-982A-4A42-BB15-AB9E42BE33E4}` | `GUID_TFCAT_TIPCAP_SECUREMODE` | Enables operation in secure desktops (UAC elevation prompts, lock screen). |
 | `{13A016DF-560B-46CD-947A-4C370F77037D}` | `GUID_TFCAT_TIPCAP_IMMERSIVESUPPORT` | Enables support in Windows 8/10/11 UWP, WinRT, and packaged Windows apps. |
 | `{50D4509F-7250-45CB-AA00-07110A8E2D33}` | `GUID_TFCAT_TIPCAP_SYSTRAYSUPPORT` | Enables integration with the modern Windows taskbar system tray input switch. |
+
+> Note: `GUID_TFCAT_TIPCAP_SECUREMODE` is intentionally not registered so PaliKey does not load on secure desktops (UAC prompts, lock screen).

@@ -45,12 +45,15 @@ impl PalikeyProcessResult {
 }
 
 fn copy_to_c_buffer(src: &str, dest: &mut [c_char; 64]) {
-    let bytes = src.as_bytes();
-    let max = bytes.len().min(63);
-    for i in 0..max {
-        dest[i] = bytes[i] as c_char;
+    let mut len = src.len().min(63);
+    while len > 0 && !src.is_char_boundary(len) {
+        len -= 1;
     }
-    dest[max] = 0;
+    let bytes = &src.as_bytes()[..len];
+    for (i, &b) in bytes.iter().enumerate() {
+        dest[i] = b as c_char;
+    }
+    dest[len] = 0;
 }
 
 /// Opaque wrapper for a heap-allocated engine instance.
@@ -314,5 +317,32 @@ mod tests {
         assert_eq!(commit_str, "ṭ");
 
         palikey_free(eng);
+    }
+
+    #[test]
+    fn test_copy_to_c_buffer_utf8_boundary_truncation() {
+        // 2-byte UTF-8 ('ā' = 2 bytes): 32 * 2 = 64 bytes -> truncates to 62 bytes (31 chars)
+        let two_byte = "ā".repeat(32);
+        let mut buf = [0 as c_char; 64];
+        copy_to_c_buffer(&two_byte, &mut buf);
+        let out = unsafe { CStr::from_ptr(buf.as_ptr()).to_str().expect("valid UTF-8") };
+        assert_eq!(out.len(), 62);
+        assert_eq!(out.chars().count(), 31);
+
+        // 3-byte UTF-8 ('ṭ' = 3 bytes) misaligned by 1 ASCII byte: 1 + 21*3 = 64 bytes -> 61 bytes
+        let three_byte_misaligned = format!("a{}", "ṭ".repeat(21));
+        let mut buf = [0 as c_char; 64];
+        copy_to_c_buffer(&three_byte_misaligned, &mut buf);
+        let out = unsafe { CStr::from_ptr(buf.as_ptr()).to_str().expect("valid UTF-8") };
+        assert_eq!(out.len(), 61);
+        assert_eq!(out, format!("a{}", "ṭ".repeat(20)));
+
+        // 4-byte UTF-8 crossing byte 63: 61 ASCII + 4-byte char = 65 bytes -> 61 bytes
+        let four_byte_crossing = format!("{}𐀀", "a".repeat(61));
+        let mut buf = [0 as c_char; 64];
+        copy_to_c_buffer(&four_byte_crossing, &mut buf);
+        let out = unsafe { CStr::from_ptr(buf.as_ptr()).to_str().expect("valid UTF-8") };
+        assert_eq!(out.len(), 61);
+        assert_eq!(out, "a".repeat(61));
     }
 }

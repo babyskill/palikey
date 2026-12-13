@@ -529,6 +529,10 @@ pub fn parse_raw_keys(lower: &[char]) -> Option<ParsedSyllable> {
     })
 }
 
+/// Maximum number of raw keystrokes retained per syllable buffer.
+/// Bounds memory usage and prevents `u8` backspace count wraparound (>255).
+pub const MAX_RAW_BUFFER_LEN: usize = 64;
+
 /// The stateful Vietnamese Telex composer.
 #[derive(Debug, Clone, Default)]
 pub struct VietnameseTelexComposer {
@@ -564,8 +568,17 @@ impl VietnameseTelexComposer {
 
         // 3. Letters
         if self.bypassed {
-            self.raw_buffer.push(c);
-            self.composed_buffer.push(c);
+            if self.raw_buffer.len() < MAX_RAW_BUFFER_LEN {
+                self.raw_buffer.push(c);
+                self.composed_buffer.push(c);
+            }
+            return ProcessResult::direct(c.to_string());
+        }
+
+        if self.raw_buffer.len() >= MAX_RAW_BUFFER_LEN {
+            self.raw_buffer.clear();
+            self.composed_buffer.clear();
+            self.bypassed = true;
             return ProcessResult::direct(c.to_string());
         }
 
@@ -598,7 +611,7 @@ impl VietnameseTelexComposer {
         if self.bypassed {
             if self.raw_buffer.is_empty() {
                 self.bypassed = false;
-                let len = self.composed_buffer.chars().count() as u8;
+                let len = u8::try_from(self.composed_buffer.chars().count()).unwrap_or(u8::MAX);
                 self.composed_buffer.clear();
                 return ProcessResult::erase(len.max(1));
             } else {
@@ -611,7 +624,7 @@ impl VietnameseTelexComposer {
         }
 
         if self.raw_buffer.is_empty() {
-            let len = self.composed_buffer.chars().count() as u8;
+            let len = u8::try_from(self.composed_buffer.chars().count()).unwrap_or(u8::MAX);
             self.composed_buffer.clear();
             ProcessResult::erase(len)
         } else {
@@ -673,7 +686,7 @@ pub fn compute_diff(prev: &str, next: &str) -> ProcessResult {
         .take_while(|(a, b)| a == b)
         .count();
 
-    let backspaces = (prev_chars.len() - common_prefix) as u8;
+    let backspaces = u8::try_from(prev_chars.len() - common_prefix).unwrap_or(u8::MAX);
     let commit: String = next_chars[common_prefix..].iter().collect();
 
     ProcessResult::replace(backspaces, commit)
@@ -760,5 +773,47 @@ mod tests {
         assert_eq!(type_str(&mut comp, "dduowngf"), "đường");
         comp.reset();
         assert_eq!(type_str(&mut comp, "chaof"), "chào");
+    }
+
+    #[test]
+    fn test_raw_buffer_capped_and_no_u8_wraparound() {
+        let mut comp = VietnameseTelexComposer::new();
+
+        // 1. Long composing sequence (>255 keys) stays capped
+        comp.process_char('a');
+        for i in 0..300 {
+            let c = if i % 2 == 0 { 's' } else { 'f' };
+            let _ = comp.process_char(c);
+            assert!(comp.raw_buffer().len() <= MAX_RAW_BUFFER_LEN);
+            assert!(comp.buffer().chars().count() <= MAX_RAW_BUFFER_LEN);
+        }
+
+        // Flush on space and verify normal composition resumes
+        let space_res = comp.process_char(' ');
+        assert_eq!(space_res.commit, " ");
+        assert_eq!(space_res.backspaces, 0);
+        assert_eq!(type_str(&mut comp, "vieetj"), "việt");
+
+        // 2. Long bypassed sequence (>255 keys) stays capped
+        comp.reset();
+        for _ in 0..300 {
+            let res = comp.process_char('z');
+            assert_eq!(res.backspaces, 0);
+            assert_eq!(res.commit, "z");
+            assert!(comp.raw_buffer().len() <= MAX_RAW_BUFFER_LEN);
+            assert!(comp.buffer().chars().count() <= MAX_RAW_BUFFER_LEN);
+        }
+
+        // Backspace after long bypassed sequence never wraps u8
+        let bs = comp.process_backspace();
+        assert_eq!(bs.backspaces, 1);
+    }
+
+    #[test]
+    fn test_compute_diff_saturates_u8_backspaces() {
+        let long_prev = "a".repeat(300);
+        let diff = compute_diff(&long_prev, "b");
+        assert_eq!(diff.backspaces, u8::MAX);
+        assert_eq!(diff.commit, "b");
     }
 }

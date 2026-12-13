@@ -17,7 +17,6 @@ static const struct {
     { &GUID_TFCAT_TIP_KEYBOARD },
     { &GUID_TFCAT_DISPLAYATTRIBUTEPROVIDER },
     { &GUID_TFCAT_TIPCAP_UIELEMENTENABLED },
-    { &GUID_TFCAT_TIPCAP_SECUREMODE },
     { &GUID_TFCAT_TIPCAP_IMMERSIVESUPPORT },
     { &GUID_TFCAT_TIPCAP_SYSTRAYSUPPORT }
 };
@@ -100,6 +99,10 @@ HRESULT UnregisterServer() {
                                         *c_Categories[i].pCatGuid,
                                         CLSID_PaliKeyTextService);
         }
+        // Clean up legacy GUID_TFCAT_TIPCAP_SECUREMODE registration if present
+        pCatMgr->UnregisterCategory(CLSID_PaliKeyTextService,
+                                    GUID_TFCAT_TIPCAP_SECUREMODE,
+                                    CLSID_PaliKeyTextService);
         pCatMgr->Release();
     }
 

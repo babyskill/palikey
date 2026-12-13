@@ -23,6 +23,7 @@ use crate::win32::*;
 struct HookState {
     enabled: bool,
     engine: Engine,
+    last_hwnd: usize,
 }
 
 static HOOK_STATE: Mutex<Option<HookState>> = Mutex::new(None);
@@ -37,6 +38,7 @@ pub fn install(config: &Config) -> bool {
     *state_guard = Some(HookState {
         enabled: true,
         engine: Engine::new(config.to_engine_config()),
+        last_hwnd: 0,
     });
 
     let mut hook_guard = HOOK_HANDLE.lock().unwrap_or_else(|e| e.into_inner());
@@ -65,6 +67,7 @@ pub fn install(config: &Config) -> bool {
     *state_guard = Some(HookState {
         enabled: true,
         engine: Engine::new(config.to_engine_config()),
+        last_hwnd: 0,
     });
     true
 }
@@ -121,6 +124,20 @@ pub fn reset() {
     if let Some(state) = guard.as_mut() {
         state.engine.reset();
     }
+}
+
+/// Resets the engine buffer if the foreground window handle has changed.
+/// Returns `true` if a foreground window change was detected.
+pub fn sync_foreground_window(hwnd: usize) -> bool {
+    let mut guard = HOOK_STATE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(state) = guard.as_mut() {
+        if state.last_hwnd != hwnd {
+            state.last_hwnd = hwnd;
+            state.engine.reset();
+            return true;
+        }
+    }
+    false
 }
 
 /// Helper to process a key action through the global engine.
@@ -270,6 +287,10 @@ pub unsafe extern "system" fn low_level_keyboard_proc(
         return CallNextHookEx(std::ptr::null_mut(), n_code, w_param, l_param);
     }
 
+    // Reset composition buffer whenever the foreground window changes
+    let hwnd = GetForegroundWindow();
+    sync_foreground_window(hwnd as usize);
+
     // Handle Backspace (engine undo vs standard backspace)
     if kbd.vkCode == VK_BACK {
         if let Some(res) = process_key_action(KeyAction::Backspace) {
@@ -286,7 +307,6 @@ pub unsafe extern "system" fn low_level_keyboard_proc(
     }
 
     // Translate virtual-key + keyboard state to Unicode character
-    let hwnd = GetForegroundWindow();
     let thread_id = GetWindowThreadProcessId(hwnd, std::ptr::null_mut());
     let hkl = GetKeyboardLayout(thread_id);
 
@@ -405,6 +425,35 @@ mod tests {
         let res_sil = process_key_action(KeyAction::Char('a')).expect("-a match");
         assert_eq!(res_sil.backspaces, 1);
         assert_eq!(res_sil.commit, "ā");
+
+        uninstall();
+    }
+
+    #[test]
+    fn test_foreground_window_change_resets_buffer() {
+        let mut cfg = Config::default();
+        cfg.scheme = SchemeConfig::Velthuis;
+        install(&cfg);
+
+        // Focus window 1 and type 'a'
+        assert!(sync_foreground_window(0x1001));
+        assert!(!sync_foreground_window(0x1001));
+        let res1 = process_key_action(KeyAction::Char('a')).expect("res1");
+        assert_eq!(res1.backspaces, 0);
+        assert_eq!(res1.commit, "a");
+
+        // Switch to window 2 -> buffer must reset so 'a' does not compose into 'ā'
+        assert!(sync_foreground_window(0x2002));
+        let res2 = process_key_action(KeyAction::Char('a')).expect("res2");
+        assert_eq!(res2.backspaces, 0);
+        assert_eq!(res2.commit, "a");
+
+        // Compose 'ā' in window 2, then switch to window 3 -> Backspace must not undo window 2
+        let res3 = process_key_action(KeyAction::Char('a')).expect("res3");
+        assert_eq!(res3.commit, "ā");
+        assert!(sync_foreground_window(0x3003));
+        let res_bs = process_key_action(KeyAction::Backspace).expect("res_bs");
+        assert!(res_bs.commit.is_empty());
 
         uninstall();
     }
