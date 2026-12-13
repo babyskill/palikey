@@ -82,6 +82,10 @@ HRESULT RegisterServer() {
                                       *c_Categories[i].pCatGuid,
                                       CLSID_PaliKeyTextService);
         }
+        // Remove legacy GUID_TFCAT_TIPCAP_SECUREMODE registration on in-place upgrades
+        pCatMgr->UnregisterCategory(CLSID_PaliKeyTextService,
+                                    GUID_TFCAT_TIPCAP_SECUREMODE,
+                                    CLSID_PaliKeyTextService);
         pCatMgr->Release();
     }
 
