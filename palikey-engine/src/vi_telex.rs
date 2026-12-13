@@ -530,8 +530,9 @@ pub fn parse_raw_keys(lower: &[char]) -> Option<ParsedSyllable> {
 }
 
 /// Maximum number of raw keystrokes retained per syllable buffer.
-/// Bounds memory usage and prevents `u8` backspace count wraparound (>255).
-pub const MAX_RAW_BUFFER_LEN: usize = 64;
+/// Bounds memory usage, fits restored raw strings within the 64-byte FFI buffer,
+/// and prevents `u8` backspace count wraparound (>255).
+pub const MAX_RAW_BUFFER_LEN: usize = 32;
 
 /// The stateful Vietnamese Telex composer.
 #[derive(Debug, Clone, Default)]
@@ -576,10 +577,13 @@ impl VietnameseTelexComposer {
         }
 
         if self.raw_buffer.len() >= MAX_RAW_BUFFER_LEN {
+            let mut raw_str: String = self.raw_buffer.iter().collect();
+            raw_str.push(c);
+            let diff = compute_diff(&self.composed_buffer, &raw_str);
             self.raw_buffer.clear();
             self.composed_buffer.clear();
             self.bypassed = true;
-            return ProcessResult::direct(c.to_string());
+            return diff;
         }
 
         self.raw_buffer.push(c);
@@ -779,14 +783,21 @@ mod tests {
     fn test_raw_buffer_capped_and_no_u8_wraparound() {
         let mut comp = VietnameseTelexComposer::new();
 
-        // 1. Long composing sequence (>255 keys) stays capped
-        comp.process_char('a');
+        // 1. Long composing sequence (>255 keys) stays capped and restores raw keystrokes
+        let mut expected = String::from("a");
+        let mut display = type_str(&mut comp, "a");
         for i in 0..300 {
             let c = if i % 2 == 0 { 's' } else { 'f' };
-            let _ = comp.process_char(c);
+            expected.push(c);
+            let res = comp.process_char(c);
+            for _ in 0..res.backspaces {
+                display.pop();
+            }
+            display.push_str(&res.commit);
             assert!(comp.raw_buffer().len() <= MAX_RAW_BUFFER_LEN);
             assert!(comp.buffer().chars().count() <= MAX_RAW_BUFFER_LEN);
         }
+        assert_eq!(display, expected);
 
         // Flush on space and verify normal composition resumes
         let space_res = comp.process_char(' ');
