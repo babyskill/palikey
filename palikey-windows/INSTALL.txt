@@ -28,20 +28,24 @@ Requirements:
   - Administrator privileges for system registration
 
 Installation & Registration:
-  Method A (Automated):
-    1. Extract the entire ZIP archive to a permanent location (e.g.,
-       C:\Program Files\PaliKey or C:\Tools\PaliKey).
-       Do NOT register from temporary extraction folders or Downloads.
+  Method A (Automated — Recommended):
+    1. Extract the ZIP archive to any folder.
     2. Right-click "register.bat" and select "Run as administrator".
     3. Click "Yes" on the User Account Control (UAC) prompt.
-    4. A success message confirms registration.
+    4. The script copies PaliKeyTSF.dll to "%ProgramFiles%\PaliKey\" with
+       administrator-only write permissions (preventing non-admin DLL
+       tampering) and registers it with regsvr32.exe.
+    5. A success message confirms installation and registration.
 
   Method B (Manual via Elevated Command Prompt):
-    1. Place PaliKeyTSF.dll in your chosen directory (e.g., C:\Tools\PaliKey).
-    2. Click Start, type "cmd", right-click "Command Prompt" and select
+    1. Click Start, type "cmd", right-click "Command Prompt" and select
        "Run as administrator".
+    2. Copy PaliKeyTSF.dll into an admin-protected directory (do NOT register
+       directly from a user-writable folder such as Downloads or C:\Tools):
+         mkdir "%ProgramFiles%\PaliKey"
+         copy /Y PaliKeyTSF.dll "%ProgramFiles%\PaliKey\PaliKeyTSF.dll"
     3. Run the following command:
-         regsvr32.exe "C:\Tools\PaliKey\PaliKeyTSF.dll"
+         regsvr32.exe "%ProgramFiles%\PaliKey\PaliKeyTSF.dll"
     4. You should receive a dialog:
          "DllRegisterServer in PaliKeyTSF.dll succeeded."
 
@@ -61,10 +65,13 @@ How to Use:
 Uninstallation (TSF):
   Method A:
     Right-click "unregister.bat" and select "Run as administrator".
+    The script unregisters "%ProgramFiles%\PaliKey\PaliKeyTSF.dll" and removes
+    the installed DLL (if still loaded by running apps, sign out and back in,
+    then delete "%ProgramFiles%\PaliKey").
   Method B (Manual):
     Open an elevated Command Prompt and run:
-      regsvr32.exe /u "C:\Tools\PaliKey\PaliKeyTSF.dll"
-    After successful unregistration, you can safely delete the DLL and folder.
+      regsvr32.exe /u "%ProgramFiles%\PaliKey\PaliKeyTSF.dll"
+    After successful unregistration, delete "%ProgramFiles%\PaliKey".
 
 
 --------------------------------------------------------------------------------

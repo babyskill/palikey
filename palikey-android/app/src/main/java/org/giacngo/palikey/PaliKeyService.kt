@@ -3,6 +3,7 @@ package org.giacngo.palikey
 import android.content.Intent
 import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -19,6 +20,7 @@ class PaliKeyService : InputMethodService(), KeyboardActionListener {
     private lateinit var preferences: AppPreferences
     private var engine: NativeEngine? = null
     private var keyboardView: KeyboardView? = null
+    private var isPasswordInput: Boolean = false
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
@@ -63,8 +65,16 @@ class PaliKeyService : InputMethodService(), KeyboardActionListener {
         return keyboardView!!
     }
 
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        isPasswordInput = isPasswordField(attribute)
+        engine?.reset()
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+
+        isPasswordInput = isPasswordField(info)
 
         // Ensure engine is alive and sync latest scheme
         if (engine == null || !engine!!.isValid) {
@@ -73,12 +83,36 @@ class PaliKeyService : InputMethodService(), KeyboardActionListener {
             syncEngineScheme()
         }
 
+        if (isPasswordInput) {
+            engine?.reset()
+        }
+
         keyboardView?.refresh()
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        isPasswordInput = false
+        engine?.reset()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        isPasswordInput = false
         engine?.reset()
+    }
+
+    private fun isPasswordField(info: EditorInfo?): Boolean {
+        val inputType = info?.inputType ?: return false
+        val inputClass = inputType and InputType.TYPE_MASK_CLASS
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        return when (inputClass) {
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
     }
 
     override fun onDestroy() {
@@ -94,6 +128,11 @@ class PaliKeyService : InputMethodService(), KeyboardActionListener {
 
     override fun onChar(c: Char) {
         val ic = currentInputConnection ?: return
+
+        if (isPasswordInput) {
+            ic.commitText(c.toString(), 1)
+            return
+        }
 
         when (preferences.inputMode) {
             InputMode.VIETNAMESE, InputMode.PALI -> {
@@ -118,6 +157,11 @@ class PaliKeyService : InputMethodService(), KeyboardActionListener {
     override fun onBackspace() {
         val ic = currentInputConnection ?: return
 
+        if (isPasswordInput) {
+            ic.deleteSurroundingText(1, 0)
+            return
+        }
+
         when (preferences.inputMode) {
             InputMode.VIETNAMESE, InputMode.PALI -> {
                 val safeEngine = engine
@@ -141,6 +185,11 @@ class PaliKeyService : InputMethodService(), KeyboardActionListener {
 
     override fun onSpace() {
         val ic = currentInputConnection ?: return
+
+        if (isPasswordInput) {
+            ic.commitText(" ", 1)
+            return
+        }
 
         when (preferences.inputMode) {
             InputMode.VIETNAMESE, InputMode.PALI -> {
