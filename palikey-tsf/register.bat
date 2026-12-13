@@ -29,19 +29,24 @@ if not exist "%SOURCE_DLL%" (
 
 if not exist "%INSTALL_DIR%" (
     mkdir "%INSTALL_DIR%"
-    if %errorLevel% neq 0 (
+    if errorlevel 1 (
         echo [ERROR] Failed to create install directory: "%INSTALL_DIR%"
         pause
         exit /b 1
     )
 )
 
-copy /Y "%SOURCE_DLL%" "%TARGET_DLL%" >nul
-if %errorLevel% neq 0 (
-    echo [ERROR] Failed to copy PaliKeyTSF.dll to "%TARGET_DLL%".
-    echo If an older version is currently loaded, run unregister.bat, sign out and back in, then retry.
-    pause
-    exit /b 1
+for %%F in ("%SOURCE_DLL%") do set "SOURCE_FULL=%%~fF"
+for %%F in ("%TARGET_DLL%") do set "TARGET_FULL=%%~fF"
+
+if /I not "%SOURCE_FULL%"=="%TARGET_FULL%" (
+    copy /Y "%SOURCE_DLL%" "%TARGET_DLL%" >nul
+    if errorlevel 1 (
+        echo [ERROR] Failed to copy PaliKeyTSF.dll to "%TARGET_DLL%".
+        echo If an older version is currently loaded, run unregister.bat, sign out and back in, then retry.
+        pause
+        exit /b 1
+    )
 )
 
 :: Enforce admin-only write ACL (SYSTEM & Administrators: Full; Users & All Application Packages: Read/Execute)
